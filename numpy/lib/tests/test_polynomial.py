@@ -237,6 +237,26 @@ class TestPolynomial:
         assert_allclose(mean.std(), 0.5, atol=0.01)
         assert_almost_equal(np.sqrt(cov.mean()), 0.25)
 
+    @pytest.mark.parametrize("offset, x, deg", [
+        (1.7e9, 3600. * np.arange(48), 2),  # hourly POSIX timestamps
+        (1.7e9, 3600. * np.arange(720), 2),
+        (1e3, np.linspace(0, 1, 10), 3),
+    ])
+    @pytest.mark.parametrize("weighted", [False, True])
+    def test_polyfit_cov_ill_conditioned(self, offset, x, deg, weighted):
+        # gh-33154: the variances could be negative or have no correct digits.
+        x = offset + x
+        w = np.linspace(1, 2, len(x)) if weighted else None
+        y = np.cos(np.arange(len(x)))
+        cov = np.polyfit(x, y, deg, w=w, cov="unscaled")[1]
+        assert_(np.all(np.diag(cov) > 0))
+        # The leading coefficient, and hence its variance, does not depend on
+        # the origin of x, and the fit is well conditioned for centered x.
+        # The subtraction is exact.
+        centered = x - x[len(x) // 2]
+        expected = np.polyfit(centered, y, deg, w=w, cov="unscaled")[1]
+        assert_allclose(cov[0, 0], expected[0, 0], rtol=1e-3)
+
     def test_objects(self):
         from decimal import Decimal
         p = np.poly1d([Decimal('4.0'), Decimal('3.0'), Decimal('2.0')])
